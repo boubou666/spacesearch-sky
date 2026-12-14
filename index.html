@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpaceSearch — exoplanet host stars on the night sky</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<aside id="controls">
+  <h1>SpaceSearch sky</h1>
+  <div class="sub">Exoplanet host stars &amp; the stars we checked</div>
+
+  <div class="search">
+    <input id="q" type="search" placeholder="Search star / planet / TIC…" autocomplete="off">
+    <div id="results"></div>
+  </div>
+
+  <details open>
+    <summary>Layers</summary>
+    <label class="lay"><input type="checkbox" id="L-hosts" checked><i class="sw host"></i> Known planet hosts <span id="n-hosts"></span></label>
+    <label class="lay"><input type="checkbox" id="L-redet" checked><i class="sw redet"></i> Hosts we re-detected <span id="n-redet"></span></label>
+    <label class="lay"><input type="checkbox" id="L-none" checked><i class="sw none"></i> Checked — nothing found <span id="n-none"></span></label>
+    <label class="lay"><input type="checkbox" id="L-rej" checked><i class="sw rej"></i> Checked — signal rejected <span id="n-rej"></span></label>
+    <label class="lay"><input type="checkbox" id="L-cand" checked><i class="sw cand"></i> Checked — unresolved signal <span id="n-cand"></span></label>
+    <label class="lay"><input type="checkbox" id="L-ours"><i class="sw ours"></i> Our findings (UNCONFIRMED) <span id="n-ours"></span></label>
+    <hr>
+    <label class="lay"><input type="checkbox" id="L-cov" checked><i class="sw cov"></i> Highlight sky we tested</label>
+    <label class="lay"><input type="checkbox" id="L-covdim"> Dim everything outside tested sky</label>
+    <label class="lay"><input type="checkbox" id="L-grid" checked> RA/Dec grid</label>
+    <label class="lay"><input type="checkbox" id="L-const" checked> Constellation lines</label>
+    <label class="lay"><input type="checkbox" id="L-names" checked> Star &amp; constellation names</label>
+    <label class="lay"><input type="checkbox" id="L-bg" checked> Background stars</label>
+  </details>
+
+  <details>
+    <summary>Filters (known hosts)</summary>
+    <label>Discovery method
+      <select id="F-method"><option value="">any</option></select></label>
+    <label>Min. planets in system <input id="F-np" type="number" min="1" max="8" value="1"></label>
+    <label>Discovery year <input id="F-y0" type="number" value="1990" style="width:4.5em"> – <input id="F-y1" type="number" value="2030" style="width:4.5em"></label>
+    <label class="lay"><input type="checkbox" id="F-tess"> Discovered by TESS</label>
+    <div class="small" id="F-count"></div>
+  </details>
+
+  <details>
+    <summary>Observer &amp; time</summary>
+    <label>Latitude° <input id="O-lat" type="number" step="0.01" value="48.85" style="width:5.5em"></label>
+    <label>Longitude° (E+) <input id="O-lon" type="number" step="0.01" value="2.35" style="width:5.5em"></label>
+    <label>Date/time <input id="O-time" type="datetime-local"></label>
+    <div class="row">
+      <button id="O-now">Now</button><button id="O-geo">My location</button>
+      <button id="O-zen">Go to zenith</button>
+    </div>
+    <label class="lay"><input type="checkbox" id="O-on"> Show horizon (dim what is below it)</label>
+    <div class="small" id="O-info"></div>
+  </details>
+
+  <details open>
+    <summary>Legend &amp; honesty</summary>
+    <div class="small legend">
+      <p>Planet hosts come from the NASA Exoplanet Archive. “Checked” stars are the ones this project processed
+      (7,000 in TESS sector 5, 300 in the southern continuous viewing zone).</p>
+      <p><b>No new planet has been confirmed.</b> Every signal we found was either a known planet, or has been (or still has to be) vetted;
+      most were rejected as eclipsing binaries, blends or instrumental systematics. “Unresolved signal” means
+      <i>not excluded</i> by our automated vetting — <b>unconfirmed, probably not a planet</b>.</p>
+      <p>The “Our findings” layer is empty/hidden by default. Anything there is an <b>UNCONFIRMED candidate</b>,
+      not a discovery.</p>
+    </div>
+  </details>
+  <div class="small" id="meta"></div>
+</aside>
+
+<div id="zoom"><button id="z-in">+</button><button id="z-out">−</button><button id="z-home">⌂</button></div>
+<div id="tip"></div>
+<aside id="panel" hidden><button id="panel-x" title="Close">×</button><div id="panel-body"></div></aside>
+<div id="status"></div>
+
+<script src="lib/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
