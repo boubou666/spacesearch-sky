@@ -53,3 +53,5 @@ hr{border:0;border-top:1px solid #1f2a40;margin:6px 0}
 @media(max-width:700px){#controls{width:230px}#panel{width:calc(100% - 20px);top:auto;bottom:10px;max-height:50%}}
 #panel{overflow-x:hidden}#panel td:last-child{overflow-wrap:anywhere}
 .sw.cov{background:rgba(90,200,140,.35);border:1px solid #5aa37a;border-radius:2px}
+.sw.flag{border:1.5px solid #9d8cff;width:9px;height:9px}
+.tag.flag{background:#2d2760;color:#c9bfff}

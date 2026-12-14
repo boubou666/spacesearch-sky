@@ -16,7 +16,8 @@ let pts = [];          // drawable markers {x,y,type,ref,vis}
 const L = {};          // layer state
 const observer = { on: false, lat: 48.85, lon: 2.35, t: new Date() };
 let selected = null, hover = null;
-const COL = { host: "#4fc3f7", redet: "#ffd54f", none: "#5aa37a", rej: "#ff9a5a", cand: "#ff5ccf", ours: "#ff4d6d" };
+const TYPE = { known: "redet", cand: "cand", flag: "flag", rej: "rej", none: "none" };
+const COL = { flag: "#9d8cff", host: "#4fc3f7", redet: "#ffd54f", none: "#5aa37a", rej: "#ff9a5a", cand: "#ff5ccf", ours: "#ff4d6d" };
 
 // ---------- data loading ----------
 async function load() {
@@ -33,14 +34,14 @@ async function load() {
     x.tess = x.p.some(p => /TESS/i.test(p[5] || ""));
     x.q = (x.n + " " + x.p.map(p => p[0]).join(" ") + (x.tic ? " TIC " + x.tic : "")).toLowerCase();
   }
-  for (const x of checked) { x.type = x.o === "known" ? "redet" : x.o === "candidate" ? "cand" : x.o === "rejected" ? "rej" : "none"; x.q = "tic " + x.tic; }
+  for (const x of checked) { x.type = TYPE[x.o]; x.q = "tic " + x.tic; }
   checked = checked.filter(x => !x.host);   // those with a known host are drawn as hosts
   for (const x of ours) { x.type = "ours"; x.q = ((x.name || "") + " tic " + (x.tic || "")).toLowerCase(); }
   const methods = [...new Set(hosts.flatMap(h => [...h.methods]))].sort();
   $("F-method").innerHTML = '<option value="">any</option>' + methods.map(m => `<option>${m}</option>`).join("");
   const cnt = t => hosts.filter(h => h.type === t).length + checked.filter(c => c.type === t).length;
   $("n-hosts").textContent = cnt("host"); $("n-redet").textContent = cnt("redet");
-  $("n-none").textContent = cnt("none"); $("n-rej").textContent = cnt("rej"); $("n-cand").textContent = cnt("cand");
+  $("n-none").textContent = cnt("none"); $("n-rej").textContent = cnt("rej"); $("n-cand").textContent = cnt("cand"); $("n-flag").textContent = cnt("flag");
   $("n-ours").textContent = ours.length;
   readUI(); resize(); draw();
 }
@@ -110,7 +111,7 @@ function horizonPath() {
 
 // ---------- filters ----------
 function readUI() {
-  for (const k of ["hosts", "redet", "none", "rej", "cand", "ours", "cov", "covdim", "grid", "const", "names", "bg"]) L[k] = $("L-" + k).checked;
+  for (const k of ["hosts", "redet", "none", "rej", "flag", "cand", "ours", "cov", "covdim", "grid", "const", "names", "bg"]) L[k] = $("L-" + k).checked;
   L.method = $("F-method").value; L.np = +$("F-np").value || 1;
   L.y0 = +$("F-y0").value || 0; L.y1 = +$("F-y1").value || 9999; L.tess = $("F-tess").checked;
   observer.on = $("O-on").checked;
@@ -223,6 +224,7 @@ function draw() {
       if (t === "redet") { ctx.fillStyle = "rgba(255,213,79,.35)"; ctx.fill(); }
     } else if (t === "none") { ctx.fillStyle = col; shape(t, m.x, m.y, 0.9 * zr); ctx.fill(); }
     else if (t === "rej") { ctx.fillStyle = col; shape(t, m.x, m.y, 1.8 * zr); ctx.fill(); }
+    else if (t === "flag") { ctx.lineWidth = 1.2; ctx.strokeStyle = col; shape("host", m.x, m.y, 1.8 * zr); ctx.stroke(); }
     else if (t === "cand") { ctx.lineWidth = 1.6; ctx.strokeStyle = col; shape(t, m.x, m.y, 2.8 * zr); ctx.stroke(); }
     else if (t === "ours") { ctx.lineWidth = 1.8; ctx.setLineDash([3, 2]); ctx.strokeStyle = col; shape(t, m.x, m.y, 6 * zr); ctx.stroke(); ctx.setLineDash([]); }
   }
@@ -284,7 +286,7 @@ function label(o) {
   if (o.type === "ours") return `${o.name || "candidate"} (UNCONFIRMED)`;
   return `TIC ${o.tic} · ${OUT[o.type]}`;
 }
-const OUT = { none: "checked, nothing found", rej: "signal rejected", cand: "unresolved signal (unconfirmed)", redet: "known planet re-detected" };
+const OUT = { flag: "flagged by search, not reviewed", none: "checked, nothing found", rej: "signal rejected", cand: "unresolved signal (unconfirmed)", redet: "known planet re-detected" };
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (v, d = 2) => v == null ? "–" : (+v).toFixed(d).replace(/\.?0+$/, "");
 
@@ -304,7 +306,7 @@ function showPanel(o) {
       o.p.map(p => `<tr><td>${esc(p[0])}</td><td>${fmt(p[1], 3)}</td><td>${fmt(p[2])}</td><td>${esc(p[3])}</td><td>${p[4] ?? "–"}</td></tr>`).join("") + "</table>";
     h += `<p class="small"><a target="_blank" href="https://exoplanetarchive.ipac.caltech.edu/overview/${encodeURIComponent(o.n)}">NASA Exoplanet Archive page</a></p>`;
     const c = o.tic && D.byTic && D.byTic[o.tic];
-    if (c) h += `<h3>Our survey</h3>` + ourBlock(c);
+    if (c) h += `<h3>Our surveys</h3>` + ourBlock(c);
   } else if (o.type === "ours") {
     h += hd(o.name || "Our candidate", coords);
     h += `<div class="warn"><b>UNCONFIRMED candidate.</b> Not a discovery; has not been independently validated and is most likely a false positive until proven otherwise.</div>`;
@@ -319,15 +321,19 @@ function showPanel(o) {
   $("panel-body").innerHTML = h; $("panel").hidden = false;
 }
 function ourBlock(c) {
-  let h = `<span class="tag ${c.type}">${OUT[c.type]}</span><p class="small">${esc(c.s)} · processed ${esc(c.date)}</p>`;
-  if (c.type === "cand") h += `<div class="warn"><b>Unconfirmed.</b> Automated vetting did not exclude this signal. It is very likely a binary, blend or systematic — not a planet claim.</div>`;
-  if (c.n && c.n.length) h += `<h3>How it was vetted</h3><ul>` + c.n.map(n => `<li>${esc(n)}</li>`).join("") + "</ul>";
-  if (c.sig && c.sig.length) {
-    const rows = c.sig.slice(0, 12);
-    h += `<h3>Signals found (${c.sig.length})</h3><table><tr><th>P (d)</th><th>Depth ppm</th><th>SNR</th><th>Status</th><th>Flags</th></tr>` +
-      rows.map(s => `<tr><td>${s[0] == null ? "single" : fmt(s[0], 3)}</td><td>${fmt(s[1], 0)}</td><td>${fmt(s[2], 1)}</td><td>${esc(s[3])}</td><td>${esc(s[4]).replace(/;/g, ", ")}</td></tr>`).join("") + "</table>" +
-      (c.sig.length > rows.length ? `<p class="small">… ${c.sig.length - rows.length} more</p>` : "");
-  } else h += `<p>No transit-like signal above threshold.</p>`;
+  let h = "";
+  for (const v of c.sv) {
+    const ty = TYPE[v.o];
+    h += `<h3>${esc(v.s)}</h3><span class="tag ${ty}">${esc(OUT[ty])}</span><span class="small"> processed ${esc(v.date)}</span>`;
+    if (ty === "cand") h += `<div class="warn"><b>Unconfirmed.</b> Automated vetting did not exclude this signal. It is very likely a binary, blend or systematic: not a planet claim.</div>`;
+    if (ty === "flag") h += `<div class="warn"><b>Not a candidate.</b> An automated flag that no one has individually reviewed.</div>`;
+    if (v.n && v.n.length) h += `<ul>` + v.n.map(n => `<li>${esc(n)}</li>`).join("") + "</ul>";
+    if (v.sig && v.sig.length) {
+      h += `<table><tr><th>P (d)</th><th>Depth ppm</th><th>SNR</th><th>Status</th><th>Flags</th></tr>` +
+        v.sig.map(s => `<tr><td>${s[0] == null ? "single" : fmt(s[0], 3)}</td><td>${fmt(s[1], 0)}</td><td>${fmt(s[2], 1)}</td><td>${esc(s[3])}</td><td>${esc(s[4]).replace(/[;,]/g, ", ")}</td></tr>`).join("") + "</table>" +
+        (v.ns > v.sig.length ? `<p class="small">Showing ${v.sig.length} of ${v.ns} signal rows.</p>` : "");
+    } else h += `<p class="small">No signal rows.</p>`;
+  }
   return h;
 }
 
@@ -375,5 +381,5 @@ setTimeInput(new Date());
 load().then(() => {
   D.byTic = {}; D.all = []; for (const c of checked) D.byTic[c.tic] = c;
   // checked stars that are hosts were filtered out of `checked`; rebuild map from raw data
-  return fetch("data/checked.json").then(r => r.json()).then(all => { for (const c of all) { c.type = c.o === "known" ? "redet" : c.o === "candidate" ? "cand" : c.o === "rejected" ? "rej" : "none"; D.byTic[c.tic] = c; D.all.push(c); } buildCov(D.all); draw(); });
+  return fetch("data/checked.json").then(r => r.json()).then(all => { for (const c of all) { c.type = TYPE[c.o]; D.byTic[c.tic] = c; D.all.push(c); } buildCov(D.all); draw(); });
 }).catch(e => { $("status").textContent = "Failed to load data: " + e.message + " — run build_data.py and serve over http."; console.error(e); });

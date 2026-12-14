@@ -24,6 +24,7 @@
     <label class="lay"><input type="checkbox" id="L-redet" checked><i class="sw redet"></i> Hosts we re-detected <span id="n-redet"></span></label>
     <label class="lay"><input type="checkbox" id="L-none" checked><i class="sw none"></i> Checked — nothing found <span id="n-none"></span></label>
     <label class="lay"><input type="checkbox" id="L-rej" checked><i class="sw rej"></i> Checked — signal rejected <span id="n-rej"></span></label>
+    <label class="lay"><input type="checkbox" id="L-flag" checked><i class="sw flag"></i> Checked — flagged, not reviewed <span id="n-flag"></span></label>
     <label class="lay"><input type="checkbox" id="L-cand" checked><i class="sw cand"></i> Checked — unresolved signal <span id="n-cand"></span></label>
     <label class="lay"><input type="checkbox" id="L-ours"><i class="sw ours"></i> Our findings (UNCONFIRMED) <span id="n-ours"></span></label>
     <hr>
@@ -62,7 +63,9 @@
     <summary>Legend &amp; honesty</summary>
     <div class="small legend">
       <p>Planet hosts come from the NASA Exoplanet Archive. “Checked” stars are the ones this project processed
-      (7,000 in TESS sector 5, 300 in the southern continuous viewing zone).</p>
+      (7,000 in TESS sector 5 for short-period transits; 6,444 in the southern continuous viewing zone for long-period planets).</p>
+      <p><b>The long-period search only sees large planets</b> (roughly Neptune-size or bigger; ~0% recovery below ~400 ppm depth),
+      so “nothing found” does <b>not</b> mean “no planets”. “Flagged, not reviewed” is an automated flag nobody has looked at: not a candidate.</p>
       <p><b>No new planet has been confirmed.</b> Every signal we found was either a known planet, or has been (or still has to be) vetted;
       most were rejected as eclipsing binaries, blends or instrumental systematics. “Unresolved signal” means
       <i>not excluded</i> by our automated vetting — <b>unconfirmed, probably not a planet</b>.</p>

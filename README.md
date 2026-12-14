@@ -21,8 +21,16 @@ Downloads are cached in `data/cache/` (TIC coordinates are only queried for new 
 Re-run after each new survey/vetting round; to add a survey, extend the "checked stars" section of `build_data.py`.
 The "processed" date shown in the UI is the modification date of the processed.csv file.
 
-Outcome classes: `none` (nothing found), `known` (known planet re-detected), `rejected` (signal rejected by vetting;
-binary/blend/systematic), `candidate` (signal NOT excluded by automated vetting: unconfirmed, probably a false positive).
+Surveys (a star can appear in both, the panel shows each):
+- Sector 5 two-minute transit survey (`output/s0005`).
+- Long-period search, southern CVZ (`output/longperiod_south`): `state == ok` stars are drawn, except those with
+  `n_events >= 30` (too noisy to search, not drawn) and `too_few_sectors` (not searchable, not drawn); counts are in `data/meta.json`.
+  It only sees roughly Neptune-size and larger planets (about 0% recovery below ~400 ppm depth), so "nothing found" never means "no planets".
+  Manual vetting verdicts are the `MANUAL` dict in `build_data.py` (add entries there as stars get reviewed);
+  other candidate rows are shown as "flagged, not individually reviewed" and are not presented as candidates.
+
+Outcome classes (per survey; the map colour is the highest-ranked one: known > unresolved > flagged > rejected > none): `none` (nothing found), `known` (known planet re-detected), `rejected` (signal rejected by vetting;
+binary/blend/systematic), `flag` (long-period automated flag, not reviewed), `candidate` (sector-5 signal NOT excluded by automated vetting: unconfirmed, probably a false positive).
 Stars that failed processing (download errors, no data) are not drawn.
 
 ## Our findings layer

@@ -60,9 +60,82 @@ p5 = pd.read_csv(o5 / "processed.csv"); pl = pd.read_csv(ol / "processed.csv")
 sig = pd.read_csv(o5 / "signals.csv"); scr = pd.read_csv(o5 / "screened.csv")
 lp = pd.read_csv(ol / "candidates_vetted.csv")
 d5, dl = mdate(o5 / "processed.csv"), mdate(ol / "processed.csv")
+S5 = "Sector 5 two-minute transit survey (periods up to ~13 d)"
+SL = "Long-period search, southern CVZ, up to 26 sectors (sensitive to ~Neptune-size and larger only)"
+LP_CAVEAT = ("This search only sees large planets: roughly Neptune-size or bigger (injection-recovery test: ~0% recovery below ~400 ppm depth). "
+             "'Nothing found' does NOT mean 'no planets'.")
+NOISY = 30   # n_events >= NOISY -> too noisy to search
+# manual vetting verdicts for the long-period survey (given by the survey owner)
+MANUAL = {
+    349521875: "Manual vetting: eclipsing binary.",
+    349790953: "Manual vetting: eclipsing binary.",
+    373844472: "Manual vetting: variable star with outliers.",
+    141608198: "Manual vetting: noise.",
+    141806292: "Manual vetting: contaminated. 6.45 d (~0.2%) dimming is displaced ~25 arcsec from the star in 4 sectors: blended neighbour.",
+    294272049: "Manual vetting: contaminated. Single dip at BTJD 2079.5; pixel check shows dimming ~51 arcsec from the star: blended neighbour.",
+}
+RANK = {"known": 5, "cand": 4, "flag": 3, "rej": 2, "none": 1}
+OUTNAME = {"known": "known planet re-detected", "cand": "unresolved signal", "flag": "flagged by search, not individually reviewed",
+           "rej": "signal rejected", "none": "nothing found"}
+MAXSIG = 12
 
-ok5 = p5[p5.state == "ok"].tic.tolist(); okl = pl[pl.state == "ok"].tic.tolist()
-alltic = sorted(set(ok5) | set(okl))
+def trim(rows):
+    """keep the most relevant signals: known first, then by SNR; return (rows, total)"""
+    rows = sorted(rows, key=lambda r: (r[3] != "known", -(r[2] or 0)))
+    return rows[:MAXSIG], len(rows)
+
+svs = {}   # tic -> list of survey records
+# --- sector 5
+sv5 = {}
+for t in p5[p5.state == "ok"].tic: sv5[t] = dict(s=S5, o="none", date=d5, n=[], sig=[])
+scr_i = scr.drop_duplicates("tic").set_index("tic")
+for r in sig.itertuples():
+    e = sv5.get(r.tic)
+    if e is None: continue
+    flags = ";".join(str(f) for f in [r.hard_flags, r.soft_flags] if isinstance(f, str))
+    e["sig"].append([clean(r.period, 4), clean(r.depth_ppm, 0), clean(r.snr, 1), r.status, flags, r.known_match if isinstance(r.known_match, str) else ""])
+    if r.status == "known": e["o"] = "known"
+    elif r.status == "candidate" and e["o"] != "known":
+        e["o"] = "cand"
+        if r.tic in scr_i.index:
+            s = scr_i.loc[r.tic]
+            binary = bool(s.known_binary) or str(s.simbad_type) in ("SB*", "EB*") or s.verdict == "contaminated"
+            e["o"] = "rej" if binary else "cand"
+            e["n"].append(", ".join([f"centroid/screening verdict: {s.verdict}"] + ([f"SIMBAD type {s.simbad_type}"] if isinstance(s.simbad_type, str) else []) +
+                                    (["known binary"] if s.known_binary else []) + (["in TESS EB catalogue"] if s.in_tess_eb_catalog else [])) +
+                          (" -> rejected as binary/blend." if binary else " -> NOT excluded as a false positive; unconfirmed."))
+    elif r.status == "rejected" and e["o"] == "none": e["o"] = "rej"
+for e in sv5.values():
+    if e["o"] == "rej" and not e["n"]: e["n"].append("Transit-like signal(s) rejected by automated vetting (systematics, odd/even, secondary eclipse, too few transits...).")
+    e["sig"], e["ns"] = trim(e["sig"])
+for t, e in sv5.items(): svs.setdefault(t, []).append(e)
+# --- long-period search
+ok_l = pl[pl.state == "ok"]
+noisy = set(ok_l[ok_l.n_events >= NOISY].tic)
+svl = {}
+for r in ok_l.itertuples():
+    if r.tic in noisy: continue
+    svl[r.tic] = dict(s=SL, o="none", date=dl, n=[f"{int(r.n_sectors)} sectors, baseline {int(r.baseline_d)} d, rms {r.rms_ppm:.0f} ppm. " + LP_CAVEAT], sig=[])
+for r in lp.itertuples():
+    e = svl.get(r.tic)
+    if e is None: continue
+    e["sig"].append([clean(r.period, 2) if r.kind == "periodic" or r.kind == "duo" else None, clean(r.depth_ppm, 0), clean(r.snr, 1), r.status,
+                     str(r.flags) if isinstance(r.flags, str) else "", r.kind])
+    st = r.status
+    if st == "known": e["o"] = "known"
+    elif st in ("candidate", "duo_candidate", "mono_candidate") and e["o"] != "known": e["o"] = "flag"
+    elif st == "rejected" and e["o"] == "none": e["o"] = "rej"
+for t, e in svl.items():
+    if e["o"] == "known": e["n"].insert(0, "Known planet re-detected by the long-period search.")
+    elif e["o"] == "flag": e["n"].insert(0, "Flagged by the automated search; not individually reviewed. This is NOT a candidate claim.")
+    elif e["o"] == "rej": e["n"].insert(0, "Signal(s) rejected by automated vetting.")
+    if t in MANUAL:
+        e["o"] = "rej"; e["n"] = [MANUAL[t]] + e["n"][-1:]
+    e["sig"], e["ns"] = trim(e["sig"])
+for t, e in svl.items(): svs.setdefault(t, []).append(e)
+print("long-period: ok", len(ok_l), "noisy (not drawn)", len(noisy), "too_few_sectors (not drawn)", int((pl.state != "ok").sum()))
+
+alltic = sorted(svs)
 coord_p = CACHE / "tic_coords.csv"
 have = pd.read_csv(coord_p) if coord_p.exists() and not REFRESH else pd.DataFrame(columns=["ID", "ra", "dec", "Tmag", "Vmag", "d"])
 have["ID"] = have.ID.astype("int64")
@@ -78,52 +151,12 @@ if need:
     have = have.drop_duplicates("ID"); have.to_csv(coord_p, index=False)
 co = have.set_index("ID")
 
-def verdict_text(r):
-    bits = [f"screen verdict: {r.verdict}"]
-    if isinstance(r.simbad_type, str): bits.append(f"SIMBAD type {r.simbad_type}")
-    if r.known_binary: bits.append("known binary")
-    if r.in_tess_eb_catalog: bits.append("in TESS EB catalogue")
-    return ", ".join(bits)
-
-info = {}  # tic -> dict(survey, outcome, notes)
-for t in ok5: info[t] = dict(s="Sector 5 transit survey", o="none", date=d5, notes=[], sig=[])
-for t in okl: info.setdefault(t, dict(s="Southern-CVZ long-period survey", o="none", date=dl, notes=[], sig=[])) \
-                if t not in info else info[t].update(s2="Southern-CVZ long-period survey")
-scr_i = scr.set_index("tic")
-for r in sig.itertuples():
-    e = info.get(r.tic)
-    if not e: continue
-    flags = ";".join(str(f) for f in [r.hard_flags, r.soft_flags] if isinstance(f, str))
-    e["sig"].append([clean(r.period, 4), clean(r.depth_ppm, 0), clean(r.snr, 1), r.status, flags, r.known_match if isinstance(r.known_match, str) else ""])
-    if r.status == "known": e["o"] = "known"
-    elif r.status == "candidate" and e["o"] != "known":
-        e["o"] = "candidate"
-        if r.tic in scr_i.index:
-            s = scr_i.loc[r.tic]; s = s.iloc[0] if isinstance(s, pd.DataFrame) else s
-            binary = bool(s.known_binary) or str(s.simbad_type) in ("SB*", "EB*") or s.verdict == "contaminated"
-            e["o"] = "rejected" if binary else "candidate"
-            e["notes"].append(verdict_text(s) + (" -> rejected as binary/blend" if binary else " -> NOT excluded as a false positive, unconfirmed"))
-    elif r.status == "rejected" and e["o"] == "none": e["o"] = "rejected"
-for t, g in lp.groupby("tic"):
-    e = info.get(t)
-    if not e: continue
-    for r in g.itertuples():
-        e["sig"].append([clean(r.period, 2) if r.kind == "duo" else None, clean(r.depth_ppm, 0), clean(r.snr, 1), r.status, str(r.flags) if isinstance(r.flags, str) else "", r.kind])
-    if (g.status != "rejected").any():
-        e["o"] = "candidate"; e["notes"].append("long-period single/double transit event(s) not (yet) rejected by automated vetting; unconfirmed")
-    elif e["o"] == "none": e["o"] = "rejected"
-for e in info.values():
-    if e["o"] == "rejected" and not e["notes"]:
-        e["notes"].append("Transit-like signal(s) rejected by automated vetting (systematics, odd/even, secondary eclipse, too few transits...)")
-
 checked = []; missing = 0
-for t, e in info.items():
+for t, lst in svs.items():
     if t not in co.index: missing += 1; continue
-    c = co.loc[t]
-    h = tic2host.get(t)
-    checked.append(dict(tic=int(t), ra=round(float(c.ra), 5), dec=round(float(c.dec), 5), T=clean(c.Tmag, 2), d=clean(c.d, 1),
-                        s=e["s"] + (" + " + e["s2"] if "s2" in e else ""), o=e["o"], date=e["date"], n=e["notes"], sig=e["sig"],
-                        host=h["n"] if h else None))
+    c = co.loc[t]; h = tic2host.get(t)
+    o = max((e["o"] for e in lst), key=RANK.get)
+    checked.append(dict(tic=int(t), ra=round(float(c.ra), 5), dec=round(float(c.dec), 5), T=clean(c.Tmag, 2), d=clean(c.d, 1), o=o, sv=lst, host=h["n"] if h else None))
 print(len(checked), "checked,", missing, "w/o coords")
 from collections import Counter; print(Counter(c["o"] for c in checked))
 
@@ -137,7 +170,7 @@ ff = DATA / "our_findings.json"
 if not ff.exists():
     ff.write_text(json.dumps({"_note": "UNCONFIRMED candidates only. See README for the schema.", "candidates": []}, indent=2))
 
-meta = dict(built=datetime.datetime.now().isoformat(timespec="seconds"), n_hosts=len(hosts), n_planets=int(len(pc)), n_checked=len(checked))
+meta = dict(built=datetime.datetime.now().isoformat(timespec="seconds"), n_hosts=len(hosts), n_planets=int(len(pc)), n_checked=len(checked), n_lp_noisy=len(noisy), n_lp_toofew=int((pl.state != "ok").sum()))
 for name, obj in [("hosts", hosts), ("checked", checked), ("stars", stars), ("constellations", constel), ("meta", meta)]:
     (DATA / f"{name}.json").write_text(json.dumps(obj, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 print("done", meta)
